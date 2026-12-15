@@ -115,28 +115,52 @@ function looksAction(text){
   return /(提醒我|记得|需要完成|待办|要去|提交|整理|撰写|完成|联系|预约|准备|参加|开会|汇报|发送|购买|阅读|修改|检查|处理|安排|报名|缴费|预约|截止|明天|后天|今天|本周|下周|周[一二三四五六日天])/.test(text);
 }
 function classifyCapture(text){
-  const raw=String(text||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-  if(!raw.length)return [];
-  const out=[];let mode=null;
+  const lines=String(text||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  if(!lines.length)return [];
+
   const prefix=/^(?:\[?(待办|任务|todo|tips?|技巧|灵感|心得|想法|收藏|文章|内容收藏)\]?)\s*[:：-]?\s*(.*)$/i;
-  const clean=x=>x.replace(/^(?:(?:\d{1,2}|[一二三四五六七八九十]+)[、.．)）]\s*|[-*•]\s*)/,'').trim();
-  const route=(kind,content)=>{const value=clean(content);if(!value)return;if(kind==='tasks'&&value.length<160){const numbered=value.split(/\s+(?=(?:\d{1,2}|[一二三四五六七八九十]+)[、.．)）])/);const parts=numbered.length>1?numbered:value.split(/[；;、]/);if(parts.length>1){parts.map(clean).filter(Boolean).forEach(v=>out.push({type:'tasks',content:v}));return}}out.push({type:kind,content:value})};
-  for(const line of raw){
-    const m=line.match(prefix);
-    if(m){const key=m[1].toLowerCase();mode=/待办|任务|todo/.test(key)?'tasks':/^tips?$/.test(key)||/技巧/.test(key)?'tips':/灵感|心得|想法/.test(key)?'ideas':'articles';route(mode,m[2]);continue}
+  const clean=x=>String(x||'').replace(/^(?:(?:\d{1,2}|[一二三四五六七八九十]+)[、.．)）]\s*|[-*•]\s*)/,'').trim();
+  const typeOf=key=>/待办|任务|todo/i.test(key)?'tasks':/^tips?$/i.test(key)||/技巧/.test(key)?'tips':/灵感|心得|想法/.test(key)?'ideas':'articles';
+  const grouped=new Map();
+  let currentType=null;
+  const add=(type,value)=>{
+    const valueClean=clean(value);
+    if(!valueClean)return;
+    if(!grouped.has(type))grouped.set(type,[]);
+    if(type==='tasks'){
+      // 只有待办会拆成多条：按换行/项目符号/编号拆分，不按普通逗号拆句。
+      const inline=valueClean.split(/\s+(?=(?:\d{1,2}|[一二三四五六七八九十]+)[、.．)）]\s*)/).map(clean).filter(Boolean);
+      const parts=inline.length>1?inline:[valueClean];
+      parts.forEach(part=>{
+        const semis=part.split(/[；;]/).map(clean).filter(Boolean);
+        (semis.length>1?semis:[part]).forEach(item=>grouped.get(type).push(item));
+      });
+    }else{
+      // Tips、灵感、收藏等内容按模块合并为一条，保留换行，不逐行拆记录。
+      grouped.get(type).push(valueClean);
+    }
+  };
+
+  for(const line of lines){
+    const match=line.match(prefix);
+    if(match){
+      currentType=typeOf(match[1]);
+      add(currentType,match[2]);
+      continue;
+    }
+    if(currentType){add(currentType,line);continue;}
     const url=extractFirstUrl(line);
-    if(url){route('articles',line);continue}
-    if(mode){route(mode,line);continue}
-    const cleaned=clean(line);
-    if(looksAction(cleaned))route('tasks',cleaned);
-    else if(looksReflective(cleaned)||cleaned.length>65)route('ideas',cleaned);
-    else route('ideas',cleaned);
+    if(url){currentType='articles';add(currentType,line);continue;}
+    currentType=looksAction(line)?'tasks':'ideas';
+    add(currentType,line);
   }
-  // A plain numbered/bulleted short list is a task list, not a single idea.
-  if(raw.length>1&&!raw.some(x=>prefix.test(x))&&raw.every(x=>/^(?:(?:\d{1,2}|[一二三四五六七八九十]+)[、.．)）]\s*|[-*•]\s*)/.test(x)||looksAction(x))){
-    return raw.map(x=>({type:'tasks',content:clean(x)})).filter(x=>x.content);
+
+  const result=[];
+  for(const [type,items] of grouped){
+    if(type==='tasks')items.forEach(content=>result.push({type,content}));
+    else if(items.length)result.push({type,content:items.join('\n')});
   }
-  return out;
+  return result;
 }
 let quickDraft=[],quickSource='';
 function captureTypeLabel(type){return ({tasks:'待办',tips:'Tips',ideas:'灵感 / 心得',articles:'内容收藏'})[type]||'灵感 / 心得'}
