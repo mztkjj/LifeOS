@@ -282,7 +282,7 @@ if(k==='articles'){obj.title=(String(obj.title||'').trim())||'未命名收藏';o
 if(k==='projects'){obj.category=obj.category||'其他';obj.status=obj.status||'active';obj.progress=obj.progress??0}
 if(k==='goals'){obj.category=obj.category||'其他';obj.status=obj.status||'active';obj.progress=obj.progress??0}
 if(k==='reviews'){for(const key of ['achievements','challenges','reflections','next_week_plan'])obj[key]=obj[key]??''}
-if(!isEdit&&['ideas','articles'].includes(k))obj.sort_order=nextSortOrder(k);const res=isEdit?await client.from(d.table).update(obj).eq('id',row.id):await client.from(d.table).insert(obj);if(res.error){toast('保存失败：'+res.error.message);return}$('#modalroot').innerHTML='';toast('已保存');await loadAll()}}
+if(!isEdit&&['tasks','ideas','articles'].includes(k))obj.sort_order=nextSortOrder(k);const res=isEdit?await client.from(d.table).update(obj).eq('id',row.id):await client.from(d.table).insert(obj);if(res.error){toast('保存失败：'+res.error.message);return}$('#modalroot').innerHTML='';toast('已保存');await loadAll()}}
 window.lifeAdd=k=>formModal(k,null);window.lifeEdit=(k,id)=>formModal(k,data[k].find(x=>x.id===id));window.lifePage=k=>{page=k;render()};
 window.lifeDelete=async(k,id)=>{if(!await lifeConfirm('确定删除这条记录吗？'))return;const r=await client.from(defs[k].table).delete().eq('id',id);if(r.error)toast('删除失败：'+r.error.message);else{toast('已删除');loadAll()}};
 window.lifeToggle=async(id,checked)=>{const r=await client.from('tasks').update({is_completed:checked,completed_at:checked?new Date().toISOString():null}).eq('id',id);if(r.error){toast('更新失败：'+r.error.message);loadAll()}else{toast(checked?'已完成':'已恢复');loadAll()}};
